@@ -18,7 +18,6 @@ func Middleware(limiter Limiter, cfg Config) func(next http.Handler) http.Handle
 
 			info := limiter.Allow(key)
 
-			// Rate Limit Headerlarını ayarla
 			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(info.Limit))
 			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(info.Remaining))
 			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(info.Reset.Unix(), 10))
