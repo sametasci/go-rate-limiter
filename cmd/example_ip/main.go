@@ -1,30 +1,28 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
-	"time"
 
 	goratelimiter "github.com/sametasci/go-rate-limiter"
 )
 
 func main() {
+	// Token Bucket: capacity 5, refill rate 5 tokens/sec
 	limiter := goratelimiter.NewTokenBucketLimiter(5, 5)
-
+	// Stop the background cleanup goroutine when the app exits
 	defer limiter.Stop()
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("Hello, World!\n"))
+	})
 
-	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "Hello from IP-based limiter! Time: %s\n", time.Now().Format(time.RFC3339))
-	}))
-
+	// The default config uses the client IP address as the key
 	handler := goratelimiter.Middleware(limiter, goratelimiter.Config{})(mux)
 
-	addr := ":8080"
-	log.Printf("IP example server listening on %s", addr)
-	if err := http.ListenAndServe(addr, handler); err != nil {
+	log.Println("listening on :8080")
+	if err := http.ListenAndServe(":8080", handler); err != nil {
 		log.Fatal(err)
 	}
 }

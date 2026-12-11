@@ -10,33 +10,36 @@ import (
 )
 
 func main() {
-	limiter := goratelimiter.NewFixedWindowLimiter(10, time.Second)
+	// Fixed Window: 10 requests per minute
+	limiter := goratelimiter.NewFixedWindowLimiter(10, time.Minute)
 	defer limiter.Stop()
 
-	mux := http.NewServeMux()
-
-	mux.Handle("/api", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		apiKey := r.Header.Get("X-API-Key")
-		if apiKey == "" {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":"missing X-API-Key"}`))
-			return
-		}
-		fmt.Fprintf(w, "Hello, API key: %s, time: %s\n", apiKey, time.Now().Format(time.RFC3339))
-	}))
-
+	// Rate limit by the X-API-Key header; fall back to the client IP
+	// so requests without a key don't all share one bucket
 	keyFunc := func(r *http.Request) string {
-		return r.Header.Get("X-API-Key")
+		if apiKey := r.Header.Get("X-API-Key"); apiKey != "" {
+			return apiKey
+		}
+		return goratelimiter.DefaultKeyFunc(r)
 	}
 
-	handler := goratelimiter.Middleware(
-		limiter,
-		goratelimiter.Config{KeyFunc: keyFunc},
-	)(mux)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) {
+		apiKey := r.Header.Get("X-API-Key")
+		if apiKey == "" {
+			http.Error(w, "missing X-API-Key header", http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprintf(w, "Secret data for %s\n", apiKey)
+	})
 
-	addr := ":8081"
-	log.Printf("API Key example server listening on %s", addr)
-	if err := http.ListenAndServe(addr, handler); err != nil {
+	// Apply middleware with custom config
+	handler := goratelimiter.Middleware(limiter, goratelimiter.Config{
+		KeyFunc: keyFunc,
+	})(mux)
+
+	log.Println("listening on :8081")
+	if err := http.ListenAndServe(":8081", handler); err != nil {
 		log.Fatal(err)
 	}
 }
